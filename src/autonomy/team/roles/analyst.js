@@ -17,6 +17,14 @@ const FAILURE_OUTCOMES = [
     'verification_failed', 'no_target_node', 'llm_review_failed', 'invalid_patch',
 ];
 
+// 退件只在這段期間內供診斷參考；過期的理由會把診斷一直拉回已處理的舊問題
+const DROP_HISTORY_DAYS = 30;
+
+function _isRecentDrop(p) {
+    const droppedMs = Date.parse(p.droppedAt || p.createdAt);
+    return Date.now() - droppedMs <= DROP_HISTORY_DAYS * 24 * 60 * 60 * 1000; // 無效日期為 NaN → false
+}
+
 class AnalystRole extends BaseAction {
     constructor({ journal, notifier, decision, memory, memoryLayer, loadPrompt }) {
         super({ journal, notifier, decision, loadPrompt });
@@ -134,7 +142,7 @@ class AnalystRole extends BaseAction {
             .join('\n') || '(無)';
 
         let recentGitLog = '(無法取得)';
-        try { recentGitLog = execSync('git log --oneline -8', { cwd: process.cwd() }).toString().trim(); } catch (_) {}
+        try { recentGitLog = execSync('git log --date=short --format="%h %ad %s" -8', { cwd: process.cwd() }).toString().trim(); } catch (_) {}
 
         let coldInsights = '', warmInsights = '';
         try {
@@ -152,11 +160,11 @@ class AnalystRole extends BaseAction {
             if (fs.existsSync(ppPath)) {
                 const patches = JSON.parse(fs.readFileSync(ppPath, 'utf8'));
                 const failed = patches
-                    .filter(p => p.status === 'dropped' && p.dropReason)
+                    .filter(p => p.status === 'dropped' && p.dropReason && _isRecentDrop(p))
                     .slice(-8)
                     .map(p => {
                         const t = p.target ? p.target.replace(process.cwd() + '/', '') : '?';
-                        return `- [${p.proposalType || '?'}] ${t}: ${p.dropReason}`;
+                        return `- ${(p.droppedAt || p.createdAt).slice(0, 10)} [${p.proposalType || '?'}] ${t}: ${p.dropReason}`;
                     });
                 if (failed.length > 0) patchHistory = failed.join('\n');
             }

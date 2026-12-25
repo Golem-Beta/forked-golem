@@ -13,6 +13,20 @@ const ImplementerRole = require('../team/roles/implementer');
 const ReviewerRole  = require('../team/roles/reviewer');
 const ReflectPatch  = require('./reflect-patch');
 
+const MAX_DETAIL_CHARS = 200;
+
+// 日誌條目 → 單行描述。決策只有 chosen/reason、失敗原因在 error/missing_keys，漏掉就無從診斷
+function _describeEntry(j) {
+    const parts = [j.outcome || j.description || j.topic, j.chosen];
+    for (const key of ['reason', 'missing_keys', 'error']) {
+        const value = j[key];
+        if (!value || (Array.isArray(value) && value.length === 0)) continue;
+        const text = typeof value === 'string' ? value : JSON.stringify(value);
+        parts.push(`${key}=${text.replace(/\s+/g, ' ').slice(0, MAX_DETAIL_CHARS)}`);
+    }
+    return parts.filter(Boolean).join(' / ');
+}
+
 class ReflectAction {
     constructor(deps) {
         this.journal    = deps.journal;
@@ -30,7 +44,7 @@ class ReflectAction {
             if (recentJournal.length > 0) {
                 journalContext = recentJournal.map(j => {
                     const time = j.ts ? new Date(j.ts).toLocaleString('zh-TW', { hour12: false }) : '?';
-                    return `[${time}] ${j.action}: ${j.outcome || j.description || j.topic || ''}`;
+                    return `[${time}] ${j.action}: ${_describeEntry(j)}`;
                 }).join('\n');
             }
 

@@ -89,12 +89,15 @@ class GitHubExploreAction extends BaseAction {
                                 let data = '';
                                 res.on('data', chunk => data += chunk);
                                 res.on('end', () => {
+                                    if (res.statusCode === 429 || (res.statusCode === 403 && data.includes('rate limit'))) {
+                                        return reject(new Error('GitHub API Rate Limit Exceeded'));
+                                    }
+                                    // 非 200 必須報錯，否則會被下方當成「沒有搜尋結果」
+                                    if (res.statusCode !== 200) {
+                                        return reject(new Error(`GitHub API HTTP ${res.statusCode}`));
+                                    }
                                     try { 
-                                        const parsed = JSON.parse(data);
-                                        if (res.statusCode === 403 && data.includes('rate limit')) {
-                                            return reject(new Error('GitHub API Rate Limit Exceeded'));
-                                        }
-                                        resolve(parsed); 
+                                        resolve(JSON.parse(data)); 
                                     } catch (e) { reject(new Error('GitHub API JSON parse failed')); }
                                 });
                                 res.on('error', reject);
@@ -203,7 +206,8 @@ class GitHubExploreAction extends BaseAction {
                             action: 'github_explore', 
                             outcome: 'error', 
                             error: e.message, 
-                            diagnosis: e.message.includes('Rate Limit') ? 'api_throttled' : 'unknown_exception'
+                            diagnosis: e.message.includes('Rate Limit') ? 'api_throttled'
+                                : e.message.includes('HTTP 401') ? 'auth_failed' : 'unknown_exception'
                         });
                         return { success: false, action: 'github_explore', outcome: 'error', detail: e.message };
                     }

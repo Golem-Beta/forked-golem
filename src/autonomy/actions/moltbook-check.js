@@ -56,7 +56,8 @@ class MoltbookCheckAction {
         }
 
         // Schema 防禦：/home 結構異常時 journal + 通知，不靜默失敗
-        const EXPECTED_HOME_KEYS = ['activity_on_your_posts', 'your_direct_messages', 'quick_links'];
+        // your_direct_messages 不列必要：API 已不回傳，缺少時下方以 0 封未讀處理
+        const EXPECTED_HOME_KEYS = ['activity_on_your_posts', 'quick_links'];
         const missingKeys = EXPECTED_HOME_KEYS.filter(k => !(k in home));
         if (missingKeys.length > 0) {
             const msg = `🦞 /home schema 異常，缺少欄位：${missingKeys.join(', ')}`;
