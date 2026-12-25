@@ -153,7 +153,9 @@ class PatchExecutor extends BaseAction {
         }
 
         const msgText    = '💡 **核心進化提案** (' + proposalType + ')\n目標：' + targetName + '\n內容：' + (proposal.description || '') + '\n' + diffBlock + infoLine + reviewerLine;
-        const inlineOpts = { reply_markup: { inline_keyboard: [[{ text: '🚀 部署', callback_data: 'PATCH_DEPLOY' }, { text: '🗑️ 丟棄', callback_data: 'PATCH_DROP' }]] } };
+        // 按鈕帶編號，按舊訊息才不會套用到最新的提案
+        const idSuffix   = global.pendingPatch.pendingId ? ':' + global.pendingPatch.pendingId : '';
+        const inlineOpts = { reply_markup: { inline_keyboard: [[{ text: '🚀 部署', callback_data: 'PATCH_DEPLOY' + idSuffix }, { text: '🗑️ 丟棄', callback_data: 'PATCH_DROP' + idSuffix }]] } };
 
         let sentCP = false;
         let sentCPError = null;

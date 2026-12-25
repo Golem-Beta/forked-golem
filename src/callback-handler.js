@@ -16,28 +16,41 @@ class CallbackHandler {
         this.autonomy = autonomy;
     }
 
+    /**
+     * 依按鈕編號選定提案；對不上時不動作，避免誤用最新的那一筆
+     * @returns {Promise<boolean>} 是否已選定可操作的提案
+     */
+    async _selectPatch(ctx, actionData) {
+        const current = global.pendingPatch;
+        if (!actionData.includes(':')) {
+            // 無編號：只有 /patch 指令的提案合法；反思提案一律帶編號
+            if (current && !current.pendingId) return true;
+            await ctx.reply('⚠️ 這個按鈕沒有對應的提案編號，請用 /lp 重新列出待審提案。');
+            return false;
+        }
+        const p = this.deployActions.pendingPatches.getById(actionData.split(':')[1]);
+        if (!p || p.status !== 'pending') {
+            await ctx.reply('⚠️ 這個提案已處理過或不存在，沒有做任何變更。');
+            return false;
+        }
+        if (current?.pendingId !== p.id) {
+            global.pendingPatch = { path: p.testFile, target: p.target, name: p.name, description: p.description, pendingId: p.id };
+        }
+        return true;
+    }
+
     async handle(ctx, actionData) {
         if (!ctx.isAdmin) return;
 
-        const pendingPatches = this.deployActions.pendingPatches;
-
         if (actionData === 'PATCH_DEPLOY' || actionData.startsWith('PATCH_DEPLOY:')) {
             if (ctx.platform === 'telegram') ctx.event.answerCallbackQuery().catch(() => {});
-            const id = actionData.includes(':') ? actionData.split(':')[1] : null;
-            if (id) {
-                const p = pendingPatches.getById(id);
-                if (p) global.pendingPatch = { path: p.testFile, target: p.target, name: p.name, description: p.description, pendingId: p.id };
-            }
+            if (!await this._selectPatch(ctx, actionData)) return;
             return this.deployActions.deploy(ctx);
         }
 
         if (actionData === 'PATCH_DROP' || actionData.startsWith('PATCH_DROP:')) {
             if (ctx.platform === 'telegram') ctx.event.answerCallbackQuery().catch(() => {});
-            const id = actionData.includes(':') ? actionData.split(':')[1] : null;
-            if (id) {
-                const p = pendingPatches.getById(id);
-                if (p) global.pendingPatch = { path: p.testFile, target: p.target, name: p.name, description: p.description, pendingId: p.id };
-            }
+            if (!await this._selectPatch(ctx, actionData)) return;
             return this.deployActions.drop(ctx);
         }
 
